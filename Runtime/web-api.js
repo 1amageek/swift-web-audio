@@ -3,11 +3,36 @@
 export function bindings(memory) {
   const decoder = new TextDecoder()
   const literals = new Map()
+  const retained = new Map()
+  let next = 1
   let frame
   function keep(value) {
     return frame.push(value) - 1
   }
   const imports = {
+    retain(id) {
+      if (next > 0x7fffffff) throw new RangeError('handle limit reached')
+      retained.set(next, frame[id])
+      return next++
+    },
+    borrow(handle) {
+      if (!retained.has(handle)) throw new ReferenceError('expired handle')
+      return keep(retained.get(handle))
+    },
+    release(handle) {
+      retained.delete(handle)
+    },
+    text(ptr, count) {
+      return keep(decoder.decode(new Uint8Array(memory().buffer, ptr, count)))
+    },
+    copy(id, ptr, bytes) {
+      const view = frame[id]
+      if (!ArrayBuffer.isView(view) || view.byteLength !== bytes)
+        throw new RangeError('unexpected typed array length')
+      new Uint8Array(memory().buffer, ptr, bytes).set(
+        new Uint8Array(view.buffer, view.byteOffset, bytes),
+      )
+    },
     literal(ptr, count) {
       const key = ptr + count * 4294967296
       if (!literals.has(key))
@@ -46,7 +71,7 @@ export function bindings(memory) {
       return keep(obj[name]())
     },
   }
-  function run(method, args, numbers) {
+  function run(method, args = [], numbers = []) {
     const parent = frame
     frame = [undefined, globalThis, ...args]
     try {
@@ -55,5 +80,11 @@ export function bindings(memory) {
       frame = parent
     }
   }
-  return { imports, run }
+  return {
+    imports,
+    run,
+    get retainedCount() {
+      return retained.size
+    },
+  }
 }

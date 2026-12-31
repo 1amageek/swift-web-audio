@@ -3,7 +3,7 @@ import WebBindings
 @_extern(wasm, module: "web", name: "floats")
 private func copyFloats(_ ptr: UnsafePointer<Float>, _ count: Int32) -> Int32
 
-private func floatArray(_ samples: [Float]) -> JS {
+func floatArray(_ samples: [Float]) -> JS {
   if samples.isEmpty { return JS.new("Float32Array", .num(0)) }
   return samples.withUnsafeBufferPointer { buffer in
     JS(id: copyFloats(buffer.baseAddress!, Int32(buffer.count)))
@@ -11,8 +11,10 @@ private func floatArray(_ samples: [Float]) -> JS {
 }
 
 /// Web Audio time is expressed in seconds on the owning context's clock.
-public struct AudioParam {
-  let reference: JS
+public struct AudioParam: AudioObject {
+  public init(borrowing reference: JS) { self.reference = reference }
+
+  public let reference: JS
   init(_ reference: JS) { self.reference = reference }
   public var value: Double {
     get { reference["value"].value }
@@ -35,8 +37,7 @@ public struct AudioParam {
   }
 }
 
-public protocol AudioNode {
-  var reference: JS { get }
+public protocol AudioNode: AudioObject {
 }
 extension AudioNode {
   @discardableResult
@@ -52,17 +53,24 @@ extension ScheduledSource {
   public func stop(at time: Double) { reference.call("stop", .num(time)) }
 }
 
-public struct DestinationNode: AudioNode { public let reference: JS }
+public struct DestinationNode: AudioNode {
+  public init(borrowing reference: JS) { self.reference = reference }
+  public let reference: JS
+}
 public struct GainNode: AudioNode {
   public let reference: JS
   public init(borrowing reference: JS) { self.reference = reference }
   public var gain: AudioParam { AudioParam(reference["gain"]) }
 }
 public struct StereoPannerNode: AudioNode {
+  public init(borrowing reference: JS) { self.reference = reference }
+
   public let reference: JS
   public var pan: AudioParam { AudioParam(reference["pan"]) }
 }
 public struct OscillatorNode: ScheduledSource {
+  public init(borrowing reference: JS) { self.reference = reference }
+
   public enum Waveform { case sine, triangle, sawtooth, square }
   public let reference: JS
   public var frequency: AudioParam { AudioParam(reference["frequency"]) }
@@ -76,17 +84,17 @@ public struct OscillatorNode: ScheduledSource {
   }
 }
 public struct BiquadFilterNode: AudioNode {
-  public enum Filter { case highpass, lowpass, peaking }
+  public init(borrowing reference: JS) { self.reference = reference }
+
+  public enum Filter: String, CaseIterable {
+    case highpass, lowpass, bandpass, lowshelf, highshelf, peaking, notch, allpass
+  }
   public let reference: JS
   public var frequency: AudioParam { AudioParam(reference["frequency"]) }
   public var gain: AudioParam { AudioParam(reference["gain"]) }
   public var q: AudioParam { AudioParam(reference["Q"]) }
   public func setFilter(_ type: Filter) {
-    switch type {
-    case .highpass: reference["type"] = .text("highpass")
-    case .lowpass: reference["type"] = .text("lowpass")
-    case .peaking: reference["type"] = .text("peaking")
-    }
+    reference["type"] = .string(type.rawValue)
   }
 }
 public struct WaveShaperNode: AudioNode {
@@ -94,7 +102,7 @@ public struct WaveShaperNode: AudioNode {
   public init(borrowing reference: JS) { self.reference = reference }
   public func setCurve(_ values: [Float]) { reference["curve"] = floatArray(values) }
 }
-public struct AudioBuffer {
+public struct AudioBuffer: AudioObject {
   public let reference: JS
   public init(borrowing reference: JS) { self.reference = reference }
   public func copyToChannel(_ values: [Float], channel: Int) {
@@ -102,6 +110,8 @@ public struct AudioBuffer {
   }
 }
 public struct BufferSourceNode: ScheduledSource {
+  public init(borrowing reference: JS) { self.reference = reference }
+
   public let reference: JS
   public func setBuffer(_ buffer: AudioBuffer, loop: Bool = false) {
     reference["buffer"] = buffer.reference
@@ -109,32 +119,35 @@ public struct BufferSourceNode: ScheduledSource {
   }
 }
 
-public struct AudioContext {
+public struct AudioContext: BaseAudioContext {
   public let reference: JS
   public init() { reference = JS.new("AudioContext") }
   public init(borrowing reference: JS) { self.reference = reference }
-  public var destination: DestinationNode { DestinationNode(reference: reference["destination"]) }
-  public var currentTime: Double { reference["currentTime"].value }
-  public var sampleRate: Double { reference["sampleRate"].value }
-  public var running: Bool { reference["state"].matches("running") }
   public func resume() -> JS { reference.call("resume") }
   public func suspend() -> JS { reference.call("suspend") }
   public func close() -> JS { reference.call("close") }
+}
+
+extension BaseAudioContext {
+  public var destination: DestinationNode { DestinationNode(borrowing: reference["destination"]) }
+  public var currentTime: Double { reference["currentTime"].value }
+  public var sampleRate: Double { reference["sampleRate"].value }
+  public var running: Bool { reference["state"].matches("running") }
   public func createGain() -> GainNode { GainNode(borrowing: reference.call("createGain")) }
   public func createOscillator() -> OscillatorNode {
-    OscillatorNode(reference: reference.call("createOscillator"))
+    OscillatorNode(borrowing: reference.call("createOscillator"))
   }
   public func createStereoPanner() -> StereoPannerNode {
-    StereoPannerNode(reference: reference.call("createStereoPanner"))
+    StereoPannerNode(borrowing: reference.call("createStereoPanner"))
   }
   public func createWaveShaper() -> WaveShaperNode {
     WaveShaperNode(borrowing: reference.call("createWaveShaper"))
   }
   public func createBiquadFilter() -> BiquadFilterNode {
-    BiquadFilterNode(reference: reference.call("createBiquadFilter"))
+    BiquadFilterNode(borrowing: reference.call("createBiquadFilter"))
   }
   public func createBufferSource() -> BufferSourceNode {
-    BufferSourceNode(reference: reference.call("createBufferSource"))
+    BufferSourceNode(borrowing: reference.call("createBufferSource"))
   }
   public func createBuffer(channels: Int, length: Int, sampleRate: Double) -> AudioBuffer {
     AudioBuffer(

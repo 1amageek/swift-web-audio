@@ -1,0 +1,13 @@
+{
+  "name": "swift-web-audio-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-isolation=none Tests/*.test.mjs",
+    "test:browser": "bash Tests/build.sh && node Tests/browser.mjs"
+  },
+  "devDependencies": {
+    "@bjorn3/browser_wasi_shim": "0.4.2",
+    "puppeteer-core": "24.15.0"
+  }
+}
