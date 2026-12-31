@@ -1,171 +1,131 @@
-import WebBindings
+import JavaScriptKit
 
-public struct DelayNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var delayTime: AudioParam { AudioParam(reference["delayTime"]) }
+public final class DelayNode: AudioNode {
+  public var delayTime: AudioParam { param("delayTime") }
 }
-public struct ConstantSourceNode: ScheduledSource {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var offset: AudioParam { AudioParam(reference["offset"]) }
+public final class ConstantSourceNode: ScheduledSource {
+  public var offset: AudioParam { param("offset") }
 }
-public struct DynamicsCompressorNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var threshold: AudioParam { AudioParam(reference["threshold"]) }
-  public var knee: AudioParam { AudioParam(reference["knee"]) }
-  public var ratio: AudioParam { AudioParam(reference["ratio"]) }
-  public var attack: AudioParam { AudioParam(reference["attack"]) }
-  public var release: AudioParam { AudioParam(reference["release"]) }
+public final class DynamicsCompressorNode: AudioNode {
+  public var threshold: AudioParam { param("threshold") }
+  public var knee: AudioParam { param("knee") }
+  public var ratio: AudioParam { param("ratio") }
+  public var attack: AudioParam { param("attack") }
+  public var release: AudioParam { param("release") }
 }
-public struct ConvolverNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class ConvolverNode: AudioNode {
 }
-public struct ChannelSplitterNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class ChannelSplitterNode: AudioNode {
 }
-public struct ChannelMergerNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class ChannelMergerNode: AudioNode {
 }
-public struct IIRFilterNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class IIRFilterNode: FrequencyFilter {
 }
-public struct AnalyserNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var minDecibels: Double {
-    get { reference["minDecibels"].value }
-    nonmutating set { reference["minDecibels"] = .num(newValue) }
-  }
-  public var maxDecibels: Double {
-    get { reference["maxDecibels"].value }
-    nonmutating set { reference["maxDecibels"] = .num(newValue) }
-  }
-  public var smoothingTimeConstant: Double {
-    get { reference["smoothingTimeConstant"].value }
-    nonmutating set { reference["smoothingTimeConstant"] = .num(newValue) }
+public final class AnalyserNode: AudioNode {
+  public var minDecibels: Double { number("minDecibels") }
+  public func setMinDecibels(_ value: Double) throws { try set("minDecibels", value) }
+  public var maxDecibels: Double { number("maxDecibels") }
+  public func setMaxDecibels(_ value: Double) throws { try set("maxDecibels", value) }
+  public var smoothingTimeConstant: Double { number("smoothingTimeConstant") }
+  public func setSmoothingTimeConstant(_ value: Double) throws {
+    try set("smoothingTimeConstant", value)
   }
 }
-public struct PeriodicWave: AudioObject {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class PeriodicWave: AudioObject {
 }
-public struct AudioListener: AudioObject {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var positionX: AudioParam { AudioParam(reference["positionX"]) }
-  public var positionY: AudioParam { AudioParam(reference["positionY"]) }
-  public var positionZ: AudioParam { AudioParam(reference["positionZ"]) }
-  public var forwardX: AudioParam { AudioParam(reference["forwardX"]) }
-  public var forwardY: AudioParam { AudioParam(reference["forwardY"]) }
-  public var forwardZ: AudioParam { AudioParam(reference["forwardZ"]) }
-  public var upX: AudioParam { AudioParam(reference["upX"]) }
-  public var upY: AudioParam { AudioParam(reference["upY"]) }
-  public var upZ: AudioParam { AudioParam(reference["upZ"]) }
+public final class AudioListener: AudioObject {
+  public var positionX: AudioParam? { reference["positionX"].object.map(AudioParam.init) }
+  public var positionY: AudioParam? { reference["positionY"].object.map(AudioParam.init) }
+  public var positionZ: AudioParam? { reference["positionZ"].object.map(AudioParam.init) }
+  public var forwardX: AudioParam? { reference["forwardX"].object.map(AudioParam.init) }
+  public var forwardY: AudioParam? { reference["forwardY"].object.map(AudioParam.init) }
+  public var forwardZ: AudioParam? { reference["forwardZ"].object.map(AudioParam.init) }
+  public var upX: AudioParam? { reference["upX"].object.map(AudioParam.init) }
+  public var upY: AudioParam? { reference["upY"].object.map(AudioParam.init) }
+  public var upZ: AudioParam? { reference["upZ"].object.map(AudioParam.init) }
 }
-public struct PannerNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public var positionX: AudioParam { AudioParam(reference["positionX"]) }
-  public var positionY: AudioParam { AudioParam(reference["positionY"]) }
-  public var positionZ: AudioParam { AudioParam(reference["positionZ"]) }
-  public var orientationX: AudioParam { AudioParam(reference["orientationX"]) }
-  public var orientationY: AudioParam { AudioParam(reference["orientationY"]) }
-  public var orientationZ: AudioParam { AudioParam(reference["orientationZ"]) }
-  public var refDistance: Double {
-    get { reference["refDistance"].value }
-    nonmutating set { reference["refDistance"] = .num(newValue) }
-  }
-  public var maxDistance: Double {
-    get { reference["maxDistance"].value }
-    nonmutating set { reference["maxDistance"] = .num(newValue) }
-  }
-  public var rolloffFactor: Double {
-    get { reference["rolloffFactor"].value }
-    nonmutating set { reference["rolloffFactor"] = .num(newValue) }
-  }
-  public var coneInnerAngle: Double {
-    get { reference["coneInnerAngle"].value }
-    nonmutating set { reference["coneInnerAngle"] = .num(newValue) }
-  }
-  public var coneOuterAngle: Double {
-    get { reference["coneOuterAngle"].value }
-    nonmutating set { reference["coneOuterAngle"] = .num(newValue) }
-  }
-  public var coneOuterGain: Double {
-    get { reference["coneOuterGain"].value }
-    nonmutating set { reference["coneOuterGain"] = .num(newValue) }
-  }
+public final class PannerNode: AudioNode {
+  public var positionX: AudioParam { param("positionX") }
+  public var positionY: AudioParam { param("positionY") }
+  public var positionZ: AudioParam { param("positionZ") }
+  public var orientationX: AudioParam { param("orientationX") }
+  public var orientationY: AudioParam { param("orientationY") }
+  public var orientationZ: AudioParam { param("orientationZ") }
+  public var refDistance: Double { number("refDistance") }
+  public func setRefDistance(_ value: Double) throws { try set("refDistance", value) }
+  public var maxDistance: Double { number("maxDistance") }
+  public func setMaxDistance(_ value: Double) throws { try set("maxDistance", value) }
+  public var rolloffFactor: Double { number("rolloffFactor") }
+  public func setRolloffFactor(_ value: Double) throws { try set("rolloffFactor", value) }
+  public var coneInnerAngle: Double { number("coneInnerAngle") }
+  public func setConeInnerAngle(_ value: Double) throws { try set("coneInnerAngle", value) }
+  public var coneOuterAngle: Double { number("coneOuterAngle") }
+  public func setConeOuterAngle(_ value: Double) throws { try set("coneOuterAngle", value) }
+  public var coneOuterGain: Double { number("coneOuterGain") }
+  public func setConeOuterGain(_ value: Double) throws { try set("coneOuterGain", value) }
 }
-public struct MediaElementAudioSourceNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class MediaElementAudioSourceNode: AudioNode {
 }
-public struct MediaStreamAudioSourceNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class MediaStreamAudioSourceNode: AudioNode {
 }
-public struct MediaStreamTrackAudioSourceNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class MediaStreamTrackAudioSourceNode: AudioNode {
 }
-public struct MediaStreamAudioDestinationNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class MediaStreamAudioDestinationNode: AudioNode {
 }
-public struct AudioWorklet: AudioObject {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class AudioWorklet: AudioObject {
 }
-public struct AudioWorkletNode: AudioNode {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
+public final class AudioWorkletNode: AudioNode {
 }
 extension OscillatorNode {
-  public var detune: AudioParam { AudioParam(reference["detune"]) }
+  public var detune: AudioParam { param("detune") }
 }
 extension BiquadFilterNode {
-  public var detune: AudioParam { AudioParam(reference["detune"]) }
+  public var detune: AudioParam { param("detune") }
 }
 extension BufferSourceNode {
-  public var playbackRate: AudioParam { AudioParam(reference["playbackRate"]) }
-  public var detune: AudioParam { AudioParam(reference["detune"]) }
-  public var loopStart: Double {
-    get { reference["loopStart"].value }
-    nonmutating set { reference["loopStart"] = .num(newValue) }
-  }
-  public var loopEnd: Double {
-    get { reference["loopEnd"].value }
-    nonmutating set { reference["loopEnd"] = .num(newValue) }
-  }
+  public var playbackRate: AudioParam { param("playbackRate") }
+  public var detune: AudioParam { param("detune") }
+  public var loopStart: Double { number("loopStart") }
+  public func setLoopStart(_ value: Double) throws { try set("loopStart", value) }
+  public var loopEnd: Double { number("loopEnd") }
+  public func setLoopEnd(_ value: Double) throws { try set("loopEnd", value) }
 }
 extension BaseAudioContext {
-  public func createConstantSource() -> ConstantSourceNode {
-    .init(borrowing: reference.call("createConstantSource"))
+  public func createGain() throws -> GainNode { try .init(call("createGain").object!) }
+  public func createOscillator() throws -> OscillatorNode {
+    try .init(call("createOscillator").object!)
   }
-  public func createDelay(maxDelayTime: Double = 1) -> DelayNode {
-    .init(borrowing: reference.call("createDelay", .num(maxDelayTime)))
+  public func createStereoPanner() throws -> StereoPannerNode {
+    try .init(call("createStereoPanner").object!)
   }
-  public func createDynamicsCompressor() -> DynamicsCompressorNode {
-    .init(borrowing: reference.call("createDynamicsCompressor"))
+  public func createWaveShaper() throws -> WaveShaperNode {
+    try .init(call("createWaveShaper").object!)
   }
-  public func createConvolver() -> ConvolverNode {
-    .init(borrowing: reference.call("createConvolver"))
+  public func createBiquadFilter() throws -> BiquadFilterNode {
+    try .init(call("createBiquadFilter").object!)
   }
-  public func createPanner() -> PannerNode { .init(borrowing: reference.call("createPanner")) }
-  public func createAnalyser() -> AnalyserNode {
-    .init(borrowing: reference.call("createAnalyser"))
+  public func createBufferSource() throws -> BufferSourceNode {
+    try .init(call("createBufferSource").object!)
   }
-  public func createChannelSplitter(outputs: Int = 6) -> ChannelSplitterNode {
-    .init(borrowing: reference.call("createChannelSplitter", .num(Double(outputs))))
+  public func createConstantSource() throws -> ConstantSourceNode {
+    try .init(call("createConstantSource").object!)
   }
-  public func createChannelMerger(inputs: Int = 6) -> ChannelMergerNode {
-    .init(borrowing: reference.call("createChannelMerger", .num(Double(inputs))))
+  public func createDynamicsCompressor() throws -> DynamicsCompressorNode {
+    try .init(call("createDynamicsCompressor").object!)
+  }
+  public func createConvolver() throws -> ConvolverNode {
+    try .init(call("createConvolver").object!)
+  }
+  public func createPanner() throws -> PannerNode { try .init(call("createPanner").object!) }
+  public func createAnalyser() throws -> AnalyserNode { try .init(call("createAnalyser").object!) }
+  public func createDelay(maxDelayTime: Double = 1) throws -> DelayNode {
+    try .init(call("createDelay", maxDelayTime).object!)
+  }
+  public func createChannelSplitter(outputs: Int = 6) throws -> ChannelSplitterNode {
+    try .init(call("createChannelSplitter", outputs).object!)
+  }
+  public func createChannelMerger(inputs: Int = 6) throws -> ChannelMergerNode {
+    try .init(call("createChannelMerger", inputs).object!)
   }
   public func createPeriodicWave(
     real: [Float], imaginary: [Float], disableNormalization: Bool = false
@@ -173,48 +133,29 @@ extension BaseAudioContext {
     guard real.count == imaginary.count, real.count >= 2, real.allSatisfy({ $0.isFinite }),
       imaginary.allSatisfy({ $0.isFinite })
     else { throw AudioError.invalidCoefficients }
-    let options = JS.record()
-    options["disableNormalization"] = .bool(disableNormalization)
-    return .init(
-      borrowing: reference.call(
-        "createPeriodicWave", floatArray(real), floatArray(imaginary), options))
+    let options = JSObject()
+    options.disableNormalization = disableNormalization.jsValue
+    return try .init(
+      call("createPeriodicWave", JSTypedArray<Float>(real), JSTypedArray<Float>(imaginary), options)
+        .object!)
   }
   public func createIIRFilter(feedforward: [Double], feedback: [Double]) throws -> IIRFilterNode {
-    guard (1...20).contains(feedforward.count), (1...20).contains(feedback.count),
-      feedback[0] != 0, feedforward.contains(where: { $0 != 0 }),
-      feedforward.allSatisfy({ $0.isFinite }), feedback.allSatisfy({ $0.isFinite })
+    guard (1...20).contains(feedforward.count), (1...20).contains(feedback.count), feedback[0] != 0,
+      feedforward.contains(where: { $0 != 0 }), feedforward.allSatisfy({ $0.isFinite }),
+      feedback.allSatisfy({ $0.isFinite })
     else { throw AudioError.invalidCoefficients }
-    func coefficients(_ values: [Double]) -> JS {
-      let array = JS.list()
-      for value in values { array.call("push", .num(value)) }
-      return array
-    }
-    return .init(
-      borrowing: reference.call(
-        "createIIRFilter", coefficients(feedforward), coefficients(feedback)))
+    return try .init(
+      call("createIIRFilter", JSTypedArray<Double>(feedforward), JSTypedArray<Double>(feedback))
+        .object!)
   }
-}
-extension OscillatorNode {
-  public func setPeriodicWave(_ wave: PeriodicWave) {
-    reference.call("setPeriodicWave", wave.reference)
-  }
-}
-extension WaveShaperNode {
-  public enum Oversample: String {
-    case none
-    case twice = "2x"
-    case fourTimes = "4x"
-  }
-  public func setOversample(_ mode: Oversample) { reference["oversample"] = .string(mode.rawValue) }
-  public func clearCurve() { reference["curve"] = .none }
 }
 extension DynamicsCompressorNode {
-  public var reduction: Double { reference["reduction"].value }
+  public var reduction: Double { number("reduction") }
 }
 extension ConvolverNode {
-  public func setImpulseResponse(_ buffer: AudioBuffer?, normalize: Bool = true) {
-    reference["normalize"] = .bool(normalize)
-    reference["buffer"] = buffer?.reference ?? .none
+  public func setImpulseResponse(_ buffer: AudioBuffer?, normalize: Bool = true) throws {
+    try set("normalize", normalize)
+    try set("buffer", buffer?.reference.jsValue ?? .null)
   }
 }
 extension PannerNode {
@@ -223,10 +164,8 @@ extension PannerNode {
     case hrtf = "HRTF"
   }
   public enum Distance: String { case linear, inverse, exponential }
-  public func setPanningModel(_ model: Model) {
-    reference["panningModel"] = .string(model.rawValue)
-  }
-  public func setDistanceModel(_ model: Distance) {
-    reference["distanceModel"] = .string(model.rawValue)
+  public func setPanningModel(_ model: Model) throws { try set("panningModel", model.rawValue) }
+  public func setDistanceModel(_ model: Distance) throws {
+    try set("distanceModel", model.rawValue)
   }
 }

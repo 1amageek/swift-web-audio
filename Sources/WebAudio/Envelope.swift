@@ -45,7 +45,7 @@ public struct AudioEnvelope: Sendable {
 
   /// Does not cancel existing events. Use an unoccupied interval on the parameter.
   @discardableResult
-  public func schedule(on parameter: AudioParam, at start: Double) throws -> Double {
+  @MainActor public func schedule(on parameter: AudioParam, at start: Double) throws -> Double {
     guard start.isFinite, start >= 0 else { throw AudioError.invalidTime }
     var previous = start
     for offset in ends {
@@ -53,17 +53,17 @@ public struct AudioEnvelope: Sendable {
       guard end.isFinite, end > previous else { throw AudioError.invalidTime }
       previous = end
     }
-    parameter.setValueAtTime(initial, at: start)
+    try parameter.setValueAtTime(initial, at: start)
     var level = initial
     for (segment, offset) in zip(segments, ends) {
       let end = start + offset
       switch segment {
-      case .hold: parameter.setValueAtTime(level, at: end)
+      case .hold: try parameter.setValueAtTime(level, at: end)
       case .linear(let target, _):
-        parameter.linearRampToValueAtTime(target, at: end)
+        try parameter.linearRampToValueAtTime(target, at: end)
         level = target
       case .exponential(let target, _):
-        parameter.exponentialRampToValueAtTime(target, at: end)
+        try parameter.exponentialRampToValueAtTime(target, at: end)
         level = target
       }
     }

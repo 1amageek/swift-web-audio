@@ -7,10 +7,11 @@ const server = createServer(async ({ url }, res) => {
   if (url === '/') return res.end('<!doctype html><title>Web Audio</title>')
   const path =
     {
-      '/web.js': 'Runtime/web-api.js',
+      '/web.js':
+        '.build/checkouts/JavaScriptKit/Sources/JavaScriptKit/Runtime/index.mjs',
       '/suite.js': 'Tests/suite.js',
       '/processor.js': 'Tests/processor.js',
-      '/integration.wasm': '.build/integration/Integration.wasm',
+      '/integration.wasm': '.build/release/Integration.wasm',
     }[url] ??
     (/^\/[a-z_]+\.js$/.test(url) &&
       'node_modules/@bjorn3/browser_wasi_shim/dist' + url)

@@ -1,155 +1,106 @@
-import WebBindings
+import JavaScriptKit
 
-public protocol AudioObject {
-  var reference: JS { get }
-  init(borrowing reference: JS)
-}
-
-public struct AudioHandle<Value: AudioObject> {
-  private let storage: JSHandle
-  fileprivate init(_ value: Value) { storage = JSHandle(value.reference) }
-  public func borrow() -> Value { Value(borrowing: storage.borrow()) }
-}
-
-extension AudioObject {
-  public func retain() -> AudioHandle<Self> { AudioHandle(self) }
-}
-
-public enum AudioState: String, CaseIterable {
-  case suspended, running, closed, interrupted, unknown
-}
 public enum ChannelMode: String {
   case max
   case clampedMax = "clamped-max"
   case explicit
 }
 public enum ChannelInterpretation: String { case speakers, discrete }
-public enum AutomationRate: String {
-  case audio = "a-rate"
-  case control = "k-rate"
-}
-public enum AudioError: Error, Equatable {
-  case invalidFormat, invalidRange, invalidCurve, invalidCoefficients, invalidTime
-}
+public class AudioNode: AudioObject {
+  public var numberOfInputs: Int { Int(number("numberOfInputs")) }
+  public var numberOfOutputs: Int { Int(number("numberOfOutputs")) }
+  public var channelCount: Int { Int(number("channelCount")) }
+  public func setChannelCount(_ count: Int) throws { try set("channelCount", count) }
+  public func setChannelMode(_ mode: ChannelMode) throws {
+    try set("channelCountMode", mode.rawValue)
+  }
+  public func setChannelInterpretation(_ mode: ChannelInterpretation) throws {
+    try set("channelInterpretation", mode.rawValue)
+  }
 
-public protocol BaseAudioContext: AudioObject {}
-extension BaseAudioContext {
-  public var state: AudioState {
-    AudioState.allCases.first { reference["state"].same(.string($0.rawValue)) } ?? .unknown
-  }
-  public func decodeAudioData(_ arrayBuffer: JS) -> JS {
-    reference.call("decodeAudioData", arrayBuffer)
-  }
-  public var audioWorklet: AudioWorklet? {
-    let value = reference["audioWorklet"]
-    return value.present ? AudioWorklet(borrowing: value) : nil
-  }
-  public var listener: AudioListener { AudioListener(borrowing: reference["listener"]) }
-}
-
-extension AudioContext {
-  public enum Latency: String { case interactive, balanced, playback }
-  public init(latency: Latency, sampleRate: Double? = nil) {
-    let options = JS.record()
-    options["latencyHint"] = .string(latency.rawValue)
-    if let rate = sampleRate { options["sampleRate"] = .num(rate) }
-    self.init(borrowing: .new("AudioContext", options))
-  }
-  public var baseLatency: Double { reference["baseLatency"].value }
-  public var outputLatency: Double? {
-    let value = reference["outputLatency"].value
-    return value.isFinite ? value : nil
-  }
-  public func outputTimestamp() -> (contextTime: Double, performanceTime: Double)? {
-    guard reference["getOutputTimestamp"].present else { return nil }
-    let stamp = reference.call("getOutputTimestamp")
-    return (stamp["contextTime"].value, stamp["performanceTime"].value)
-  }
-}
-
-public struct OfflineAudioContext: BaseAudioContext {
-  public let reference: JS
-  public init(borrowing reference: JS) { self.reference = reference }
-  public init(channels: Int, length: Int, sampleRate: Double) throws {
-    guard channels > 0, length > 0, sampleRate.isFinite, sampleRate > 0 else {
-      throw AudioError.invalidFormat
-    }
-    let options = JS.record()
-    options["numberOfChannels"] = .num(Double(channels))
-    options["length"] = .num(Double(length))
-    options["sampleRate"] = .num(sampleRate)
-    self.init(borrowing: .new("OfflineAudioContext", options))
-  }
-  public var length: Int { Int(reference["length"].value) }
-  public func startRendering() -> JS { reference.call("startRendering") }
-  public func suspend(at time: Double) -> JS { reference.call("suspend", .num(time)) }
-  public func resume() -> JS { reference.call("resume") }
-  public var supportsSuspension: Bool {
-    reference["suspend"].present && reference["resume"].present
-  }
-}
-
-extension AudioNode {
-  public var numberOfInputs: Int { Int(reference["numberOfInputs"].value) }
-  public var numberOfOutputs: Int { Int(reference["numberOfOutputs"].value) }
-  public var channelCount: Int {
-    get { Int(reference["channelCount"].value) }
-    nonmutating set { reference["channelCount"] = .num(Double(newValue)) }
-  }
-  public func setChannelMode(_ mode: ChannelMode) {
-    reference["channelCountMode"] = .string(mode.rawValue)
-  }
-  public func setChannelInterpretation(_ mode: ChannelInterpretation) {
-    reference["channelInterpretation"] = .string(mode.rawValue)
-  }
   @discardableResult
-  public func connect<T: AudioNode>(_ node: T, output: Int, input: Int = 0) -> T {
-    reference.call("connect", node.reference, .num(Double(output)), .num(Double(input)))
-    return node
+  public func connect<T: AudioNode>(_ destination: T, output: Int = 0, input: Int = 0) throws -> T {
+    try call("connect", destination.reference, output, input)
+    return destination
   }
-  public func connect(_ parameter: AudioParam, output: Int = 0) {
-    reference.call("connect", parameter.reference, .num(Double(output)))
+  public func connect(_ param: AudioParam, output: Int = 0) throws {
+    try call("connect", param.reference, output)
   }
-  public func disconnect(output: Int) { reference.call("disconnect", .num(Double(output))) }
-  public func disconnect(_ node: some AudioNode, output: Int? = nil, input: Int? = nil) {
-    if output != nil || input != nil {
-      reference.call(
-        "disconnect", node.reference, .num(Double(output ?? 0)),
-        input.map { .num(Double($0)) } ?? .none)
+  public func disconnect() throws { try call("disconnect") }
+  public func disconnect(output: Int) throws { try call("disconnect", output) }
+  public func disconnect(_ node: AudioNode, output: Int? = nil, input: Int? = nil) throws {
+    if let input {
+      try call("disconnect", node.reference, output ?? 0, input)
+    } else if let output {
+      try call("disconnect", node.reference, output)
     } else {
-      reference.call("disconnect", node.reference)
+      try call("disconnect", node.reference)
     }
   }
-  public func disconnect(_ parameter: AudioParam, output: Int? = nil) {
-    reference.call("disconnect", parameter.reference, output.map { .num(Double($0)) } ?? .none)
-  }
-}
-extension DestinationNode {
-  public var maxChannelCount: Int { Int(reference["maxChannelCount"].value) }
-}
-extension ScheduledSource {
-  public func onEnded(_ callback: JS) { reference["onended"] = callback }
-}
-extension AudioParam {
-  public var defaultValue: Double { reference["defaultValue"].value }
-  public var minValue: Double { reference["minValue"].value }
-  public var maxValue: Double { reference["maxValue"].value }
-  public func setAutomationRate(_ rate: AutomationRate) {
-    reference["automationRate"] = .string(rate.rawValue)
-  }
-  public func setValueCurveAtTime(_ values: [Float], at time: Double, duration: Double) throws {
-    guard values.count >= 2, values.allSatisfy({ $0.isFinite }) else {
-      throw AudioError.invalidCurve
+  public func disconnect(_ param: AudioParam, output: Int? = nil) throws {
+    if let output {
+      try call("disconnect", param.reference, output)
+    } else {
+      try call("disconnect", param.reference)
     }
-    guard time.isFinite, time >= 0, duration.isFinite, duration > 0 else {
-      throw AudioError.invalidTime
-    }
-    reference.call("setValueCurveAtTime", floatArray(values), .num(time), .num(duration))
   }
-  /// Returns false when the engine lacks cancelAndHoldAtTime. Cancellation alone cannot emulate it.
-  public func cancelAndHold(at time: Double) -> Bool {
-    guard reference["cancelAndHoldAtTime"].present else { return false }
-    reference.call("cancelAndHoldAtTime", .num(time))
-    return true
+}
+public class ScheduledSource: AudioNode {
+  public func start(at time: Double = 0) throws { try call("start", time) }
+  public func stop(at time: Double = 0) throws { try call("stop", time) }
+  public func onEnded(_ callback: @escaping () -> Void) throws {
+    try set(
+      "onended",
+      JSClosure { _ in
+        callback()
+        return .undefined
+      })
+  }
+}
+public final class DestinationNode: AudioNode {
+  public var maxChannelCount: Int { Int(number("maxChannelCount")) }
+}
+public final class GainNode: AudioNode { public var gain: AudioParam { param("gain") } }
+public final class StereoPannerNode: AudioNode { public var pan: AudioParam { param("pan") } }
+public final class OscillatorNode: ScheduledSource {
+  public enum Waveform: String { case sine, triangle, sawtooth, square }
+  public var frequency: AudioParam { param("frequency") }
+  public func setWaveform(_ waveform: Waveform) throws { try set("type", waveform.rawValue) }
+  public func setPeriodicWave(_ wave: PeriodicWave) throws {
+    try call("setPeriodicWave", wave.reference)
+  }
+}
+public final class BiquadFilterNode: FrequencyFilter {
+  public enum Filter: String, CaseIterable {
+    case highpass, lowpass, bandpass, lowshelf, highshelf, peaking, notch, allpass
+  }
+  public var frequency: AudioParam { param("frequency") }
+  public var gain: AudioParam { param("gain") }
+  public var q: AudioParam { param("Q") }
+  public func setFilter(_ type: Filter) throws { try set("type", type.rawValue) }
+}
+public final class WaveShaperNode: AudioNode {
+  public enum Oversample: String {
+    case none
+    case twice = "2x"
+    case fourTimes = "4x"
+  }
+  public func setOversample(_ mode: Oversample) throws { try set("oversample", mode.rawValue) }
+  public func setCurve(_ values: [Float]) throws { try set("curve", JSTypedArray<Float>(values)) }
+  public func clearCurve() throws { try set("curve", JSValue.null) }
+}
+public final class BufferSourceNode: ScheduledSource {
+  public func setBuffer(_ buffer: AudioBuffer, loop: Bool = false) throws {
+    try set("buffer", buffer.reference)
+    try setLoop(loop)
+  }
+  public var loop: Bool { reference.loop.boolean == true }
+  public func setLoop(_ loop: Bool) throws { try set("loop", loop) }
+  public func start(at time: Double, offset: Double, duration: Double? = nil) throws {
+    if let duration {
+      try call("start", time, offset, duration)
+    } else {
+      try call("start", time, offset)
+    }
   }
 }

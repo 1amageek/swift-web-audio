@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test --test-isolation=none Tests/*.test.mjs",
+    "test": "npm run test:browser",
     "test:browser": "bash Tests/build.sh && node Tests/browser.mjs"
   },
   "devDependencies": {

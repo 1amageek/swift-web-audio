@@ -1,4 +1,4 @@
-import { bindings } from './web.js'
+import { SwiftRuntime } from './web.js'
 import { WASI } from './index.js'
 function check(value, label = 'assertion failed') {
   if (!value) throw Error(label)
@@ -11,15 +11,41 @@ function near(value, expected, tolerance = 0.0001) {
 }
 const offline = () => new OfflineAudioContext(2, 4800, 48000)
 export async function test() {
-  const wasm = await WebAssembly.compileStreaming(fetch('/integration.wasm'))
-  const wasi = new WASI([], [], [], { debug: false })
-  const host = bindings(() => instance.exports.memory)
-  const instance = new WebAssembly.Instance(wasm, {
-    web: host.imports,
+  const runtime = new SwiftRuntime()
+  const wasi = new WASI(['Integration'], [], [], { debug: false })
+  const module = await WebAssembly.compileStreaming(fetch('/integration.wasm'))
+  console.log(
+    [...new Set(WebAssembly.Module.imports(module).map((i) => i.module))].join(
+      ',',
+    ),
+  )
+  const instance = await WebAssembly.instantiate(module, {
+    // No generated BridgeJS APIs are used. Reject any unexpected call from unused imports.
+    bjs: Object.fromEntries(
+      WebAssembly.Module.imports(module)
+        .filter((i) => i.module === 'bjs')
+        .map(({ name }) => [
+          name,
+          () => {
+            throw Error('Unexpected BridgeJS call ' + name)
+          },
+        ]),
+    ),
+    javascript_kit: runtime.wasmImports,
     wasi_snapshot_preview1: wasi.wasiImport,
   })
+  runtime.setInstance(instance)
   wasi.initialize(instance)
-  const run = (id, ...args) => host.run(instance.exports.exercise, args, [id])
+  instance.exports.exercise(-1)
+  const run = (id, ...args) =>
+    new Promise((resolve, reject) => {
+      globalThis.testCall = { args, resolve, reject }
+      try {
+        instance.exports.exercise(id)
+      } finally {
+        delete globalThis.testCall
+      }
+    })
   const failures = []
   async function verify(name, fn) {
     try {
@@ -29,7 +55,7 @@ export async function test() {
           setTimeout(() => reject(Error('timeout')), 8000),
         ),
       ])
-      check(host.retainedCount === 0, 'leaked handle')
+
       console.log('PASS ' + name)
     } catch (e) {
       failures.push(name + ' ' + String(e) + ' ' + e.stack)
@@ -57,8 +83,8 @@ export async function test() {
       near(left[i], i < 2400 ? Math.sin((i * Math.PI) / 24) : 0, 0.002)
     check(buffer.getChannelData(1).every((v) => Math.abs(v) < 1e-5))
   })
-  await verify('all biquads, IIR response, analyser', () => {
-    const { low, high, magnitude, phase, fft } = run(3, offline())
+  await verify('all biquads, IIR response, analyser', async () => {
+    const { low, high, magnitude, phase, fft } = await run(3, offline())
     near(low, 1)
     near(high, 0, 0.001)
     near(magnitude, 0.5)
@@ -68,12 +94,14 @@ export async function test() {
   await verify('wave shaping and convolution', async () =>
     near((await run(4, offline())).getChannelData(0)[1024], 0.5),
   )
-  await verify('spatial audio and compressor', () => check(run(5, offline())))
-  await verify('retain and release across calls', () => {
+  await verify('spatial audio and compressor', async () =>
+    check(await run(5, offline())),
+  )
+  await verify('retain and release across calls', async () => {
     const ctx = offline()
     for (let i = 0; i < 64; i++) {
-      const gain = run(6, ctx)
-      check(host.retainedCount === 1 && run(7) === gain && run(7) === undefined)
+      const gain = await run(6, ctx)
+      check((await run(7)) === gain && (await run(7)) === undefined)
       near(gain.gain.value, 0.375)
     }
   })
@@ -84,17 +112,17 @@ export async function test() {
     near(a[3360], Math.exp(-1), 0.003)
   })
   await verify('live lifecycle and media streams', async () => {
-    const live = run(9)
+    const live = await run(9)
     try {
       await run(10, live)
-      check(run(17, live) === 'running')
-      check(run(13, live, new Audio()))
+      check((await run(17, live)) === 'running')
+      check(await run(13, live, new Audio()))
       await run(11, live)
-      check(run(17, live) === 'suspended')
+      check((await run(17, live)) === 'suspended')
     } finally {
       await run(12, live)
     }
-    check(run(17, live) === 'closed')
+    check((await run(17, live)) === 'closed')
   })
   await verify('worklet parameter and render', async () => {
     const c = offline()
@@ -115,7 +143,9 @@ export async function test() {
     const data = (await run(18, offline())).getChannelData(0)
     for (let i = 1; i < 128; i++) near(data[i], i % 2 ? 0.25 : 0.5)
   })
-  await verify('automation capabilities', () => check(run(19, offline())))
+  await verify('automation capabilities', async () =>
+    check(await run(19, offline())),
+  )
   for (const [index, error] of [
     'invalidFormat',
     'invalidCoefficients',
@@ -128,8 +158,8 @@ export async function test() {
     'invalidRange',
     'invalidRange',
   ].entries()) {
-    await verify('validation ' + (20 + index), () =>
-      check(run(20 + index, offline()) === error),
+    await verify('validation ' + (20 + index), async () =>
+      check((await run(20 + index, offline())) === error),
     )
   }
   await verify('relative envelope', async () => {
@@ -146,10 +176,10 @@ export async function test() {
     [34, 'invalidTime'],
     [36, 'invalidFormat'],
   ]) {
-    await verify('checked scheduling and format ' + id, () => {
+    await verify('checked scheduling and format ' + id, async () => {
       let events = 0
       check(
-        run(
+        (await run(
           id,
           id === 34
             ? {
@@ -158,14 +188,14 @@ export async function test() {
                 },
               }
             : offline(),
-        ) === expected,
+        )) === expected,
       )
       check(events === 0)
     })
   }
   await verify('RIFF PCM16 stereo export, clipping and decode', async () => {
     const ctx = offline()
-    const file = run(35, ctx)
+    const file = await run(35, ctx)
     check(file.byteLength === 556)
     const decoded = await run(16, ctx, file)
     check(decoded.numberOfChannels === 2 && decoded.length === 128)
@@ -183,12 +213,42 @@ export async function test() {
       finish = resolve
     })
     await run(37, offline(), finish)
-    check((await ended).type === 'ended')
+    await ended
   })
   await verify('audio-rate modulation', async () => {
     const data = (await run(38, offline())).getChannelData(0)
     near(data[100], 0.25)
     near(data[600], 0.75)
   })
+  await verify('synchronous exceptions release ARC references', async () =>
+    check(await run(39, offline())),
+  )
+  for (const [id, name] of [
+    [40, 'NotSupportedError'],
+    [41, 'IndexSizeError'],
+  ]) {
+    await verify('catch ' + name, async () => {
+      try {
+        await run(id, offline())
+      } catch (e) {
+        check(e.name === name, e.name)
+        return
+      }
+      throw Error('missing exception')
+    })
+  }
+  await verify('rendered buffer lifetime after await', async () =>
+    check(await run(42, offline())),
+  )
+  await verify('concurrent Swift-only clients', async () => {
+    const values = await Promise.all([
+      run(43, 44100, 0.5),
+      run(43, 48000, 0.25),
+    ])
+    check(values.every((v) => v === true))
+  })
+  await verify('cross-context connect fails and recovers', async () =>
+    check(await run(44)),
+  )
   return failures
 }

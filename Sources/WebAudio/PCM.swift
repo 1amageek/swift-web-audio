@@ -1,10 +1,10 @@
-import WebBindings
+import JavaScriptKit
 
-extension AudioBuffer {
-  public var length: Int { Int(reference["length"].value) }
-  public var numberOfChannels: Int { Int(reference["numberOfChannels"].value) }
-  public var sampleRate: Double { reference["sampleRate"].value }
-  public var duration: Double { reference["duration"].value }
+public final class AudioBuffer: AudioObject {
+  public var length: Int { Int(number("length")) }
+  public var numberOfChannels: Int { Int(number("numberOfChannels")) }
+  public var sampleRate: Double { number("sampleRate") }
+  public var duration: Double { number("duration") }
   private func validate(_ channel: Int, _ offset: Int, _ count: Int) throws {
     guard (0..<numberOfChannels).contains(channel), offset >= 0, offset <= length,
       count >= 0, count <= length - offset
@@ -13,7 +13,7 @@ extension AudioBuffer {
   public func write(_ data: [Float], channel: Int, offset: Int = 0) throws {
     try validate(channel, offset, data.count)
     if !data.isEmpty {
-      reference.call("copyToChannel", floatArray(data), .num(Double(channel)), .num(Double(offset)))
+      try call("copyToChannel", JSTypedArray<Float>(data), channel, offset)
     }
   }
   public func read(channel: Int, offset: Int = 0, count: Int? = nil) throws -> [Float] {
@@ -21,63 +21,40 @@ extension AudioBuffer {
     let size = count ?? (length - offset)
     try validate(channel, offset, size)
     if size == 0 { return [] }
-    let view = JS.new("Float32Array", .num(Double(size)))
-    reference.call("copyFromChannel", view, .num(Double(channel)), .num(Double(offset)))
-    return view.samples(count: size)
+    let view = JSTypedArray<Float>(length: size)
+    try call("copyFromChannel", view, channel, offset)
+    return view.withUnsafeBytes { Array($0) }
   }
 }
 
-extension BufferSourceNode {
-  public func start(at time: Double, offset: Double, duration: Double? = nil) {
-    reference.call("start", .num(time), .num(offset), duration.map(JS.num) ?? .none)
-  }
-  public var loop: Bool {
-    get { reference["loop"].present }
-    nonmutating set { reference["loop"] = .bool(newValue) }
-  }
-}
-
-extension JS {
-  fileprivate func samples(count: Int) -> [Float] {
-    var result = [Float](repeating: 0, count: count)
-    result.withUnsafeMutableBytes { copyBytesTo($0) }
-    return result
-  }
-}
-public protocol FrequencyFilter: AudioNode {}
-extension BiquadFilterNode: FrequencyFilter {}
-extension IIRFilterNode: FrequencyFilter {}
-extension FrequencyFilter {
-  public func frequencyResponse(at frequencies: [Float]) -> (magnitude: [Float], phase: [Float]) {
-    let size = frequencies.count
-    let mag = JS.new("Float32Array", .num(Double(size)))
-    let phase = JS.new("Float32Array", .num(Double(size)))
-    reference.call("getFrequencyResponse", floatArray(frequencies), mag, phase)
-    return (mag.samples(count: size), phase.samples(count: size))
+public class FrequencyFilter: AudioNode {
+  public func frequencyResponse(at frequencies: [Float]) throws -> (
+    magnitude: [Float], phase: [Float]
+  ) {
+    let mag = JSTypedArray<Float>(length: frequencies.count)
+    let phase = JSTypedArray<Float>(length: frequencies.count)
+    try call("getFrequencyResponse", JSTypedArray<Float>(frequencies), mag, phase)
+    return (mag.withUnsafeBytes { Array($0) }, phase.withUnsafeBytes { Array($0) })
   }
 }
 extension AnalyserNode {
-  public var fftSize: Int { Int(reference["fftSize"].value) }
-  public var frequencyBinCount: Int { Int(reference["frequencyBinCount"].value) }
+  public var fftSize: Int { Int(number("fftSize")) }
+  public var frequencyBinCount: Int { Int(number("frequencyBinCount")) }
   public func setFFTSize(_ size: Int) throws {
     guard (32...32768).contains(size), size.nonzeroBitCount == 1 else {
       throw AudioError.invalidRange
     }
-    reference["fftSize"] = .num(Double(size))
+    try set("fftSize", size)
   }
   public enum Domain { case time, frequency }
-  public func samples(_ domain: Domain) -> [Float] {
-    let length = domain == .time ? fftSize : frequencyBinCount
-    let view = JS.new("Float32Array", .num(Double(length)))
-    reference.call(domain == .time ? "getFloatTimeDomainData" : "getFloatFrequencyData", view)
-    return view.samples(count: length)
+  public func samples(_ domain: Domain) throws -> [Float] {
+    let view = JSTypedArray<Float>(length: domain == .time ? fftSize : frequencyBinCount)
+    try call(domain == .time ? "getFloatTimeDomainData" : "getFloatFrequencyData", view)
+    return view.withUnsafeBytes { Array($0) }
   }
-  public func bytes(_ domain: Domain) -> [UInt8] {
-    let length = domain == .time ? fftSize : frequencyBinCount
-    let view = JS.new("Uint8Array", .num(Double(length)))
-    reference.call(domain == .time ? "getByteTimeDomainData" : "getByteFrequencyData", view)
-    var result = [UInt8](repeating: 0, count: length)
-    result.withUnsafeMutableBytes { view.copyBytesTo($0) }
-    return result
+  public func bytes(_ domain: Domain) throws -> [UInt8] {
+    let view = JSTypedArray<UInt8>(length: domain == .time ? fftSize : frequencyBinCount)
+    try call(domain == .time ? "getByteTimeDomainData" : "getByteFrequencyData", view)
+    return view.withUnsafeBytes { Array($0) }
   }
 }
