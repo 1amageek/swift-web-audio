@@ -49,13 +49,9 @@ public class ScheduledSource: AudioNode {
   public func start(at time: Double = 0) throws { try call("start", time) }
   public func stop(at time: Double = 0) throws { try call("stop", time) }
   public func onEnded(_ callback: @escaping () -> Void) throws {
-    try set(
-      "onended",
-      JSClosure { _ in
-        callback()
-        return .undefined
-      })
+    try listen("onended", once: true) { _ in callback() }
   }
+  public func cancelOnEnded() throws { try listen("onended", nil) }
 }
 public final class DestinationNode: AudioNode {
   public var maxChannelCount: Int { Int(number("maxChannelCount")) }

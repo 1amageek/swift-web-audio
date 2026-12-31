@@ -35,9 +35,43 @@ public enum AudioError: Error, Equatable {
     { throw AudioError(exception) }
   }
 
+  func supports(_ key: String) -> Bool {
+    JSObject.global.Reflect.object?.has?(reference, key).boolean == true
+  }
+
+  private final class Handler {
+    var body: (([JSValue]) -> Void)?
+  }
+  private var handlers: [String: Handler] = [:]
+
+  func listen(_ key: String, once: Bool = false, _ body: (([JSValue]) -> Void)?) throws {
+    let handler = Handler()
+    handler.body = body
+    if body != nil {
+      let closure = JSClosure { [weak self] args in
+        let action = handler.body
+        if once {
+          handler.body = nil
+          if let self, self.handlers[key] === handler { try? self.listen(key, nil) }
+        }
+        action?(args)
+        return .undefined
+      }
+      do { try set(key, closure) } catch {
+        handler.body = nil
+        throw error
+      }
+    } else {
+      try set(key, JSValue.null)
+    }
+    handlers.removeValue(forKey: key)?.body = nil
+    if body != nil { handlers[key] = handler }
+  }
+
   func set(_ key: String, _ value: ConvertibleToJSValue) throws {
     do {
-      guard try JSObject.global.Reflect.object!.throwing.set!(reference, key, value).boolean == true
+      guard supports(key), let setter = JSObject.global.Reflect.object?.throwing.set,
+        try setter(reference, key, value).boolean == true
       else {
         throw AudioError.unsupported(key)
       }
@@ -68,6 +102,7 @@ public final class AudioParam: AudioObject {
     case audio = "a-rate"
     case control = "k-rate"
   }
+  public var supportsAutomationRate: Bool { supports("automationRate") }
   public func setAutomationRate(_ rate: AutomationRate) throws {
     try set("automationRate", rate.rawValue)
   }
@@ -115,13 +150,14 @@ public class BaseAudioContext: AudioObject {
   public func decodeAudioData(_ bytes: [UInt8]) async throws -> AudioBuffer {
     let data = JSTypedArray<UInt8>(bytes)
     let buffer = try await resolve(call("decodeAudioData", data.jsObject.buffer))
-    return AudioBuffer(buffer.object!)
+    return try AudioBuffer(buffer.requireObject("AudioBuffer"))
   }
   public func createBuffer(channels: Int, length: Int, sampleRate: Double) throws -> AudioBuffer {
     guard channels > 0, length > 0, sampleRate.isFinite, sampleRate > 0 else {
       throw AudioError.invalidFormat
     }
-    return try AudioBuffer(call("createBuffer", channels, length, sampleRate).object!)
+    return try AudioBuffer(
+      call("createBuffer", channels, length, sampleRate).requireObject("createBuffer"))
   }
 }
 public enum AudioState: String { case suspended, running, closed, interrupted, unknown }
@@ -138,8 +174,11 @@ public final class AudioContext: BaseAudioContext {
   public var outputLatency: Double? { reference.outputLatency.number }
   public func outputTimestamp() throws -> (contextTime: Double, performanceTime: Double)? {
     guard reference.getOutputTimestamp.object != nil else { return nil }
-    let stamp = try call("getOutputTimestamp").object!
-    return (stamp.contextTime.number!, stamp.performanceTime.number!)
+    let stamp = try call("getOutputTimestamp").requireObject("getOutputTimestamp")
+    guard let time = stamp.contextTime.number, let clock = stamp.performanceTime.number else {
+      throw AudioError.unsupported("getOutputTimestamp")
+    }
+    return (time, clock)
   }
   public func resume() async throws { try await resolve(call("resume")) }
   public func suspend() async throws { try await resolve(call("suspend")) }
@@ -159,8 +198,15 @@ public final class OfflineAudioContext: BaseAudioContext {
   }
   public func startRendering() async throws -> AudioBuffer {
     let buffer = try await resolve(call("startRendering"))
-    return AudioBuffer(buffer.object!)
+    return try AudioBuffer(buffer.requireObject("AudioBuffer"))
   }
   public func suspend(at time: Double) async throws { try await resolve(call("suspend", time)) }
   public func resume() async throws { try await resolve(call("resume")) }
+}
+
+extension JSValue {
+  func requireObject(_ key: String) throws -> JSObject {
+    guard let object else { throw AudioError.unsupported(key) }
+    return object
+  }
 }

@@ -4,6 +4,8 @@ import JavaScriptKit
 
 @main @MainActor enum Integration {
   static func main() {}
+  static weak var observed: OscillatorNode?
+  static var endedCount = 0
   static var held: GainNode?
   static func exercise(_ operation: Int32) {
     if operation == -1 {
@@ -191,7 +193,7 @@ import JavaScriptKit
     case 15:
       let node = try ctx.createWorkletNode("constant")
       guard let level = try node.parameter("level"), try node.parameter("absent") == nil,
-        node.port.reference.jsValue.object != nil
+        node.port === node.port
       else { return .undefined }
       try level.setValue(0.375)
       try node.connect(ctx.destination)
@@ -306,6 +308,58 @@ import JavaScriptKit
     case 43:
       return .boolean(try await renderPulse(rate: args[0].number!, amplitude: args[1].number!))
     case 44: return .boolean(try checkContextBoundary())
+    case 45:
+      let source = try ctx.createOscillator()
+      observed = source
+      endedCount = 0
+      try source.onEnded { endedCount += 10 }
+      try source.onEnded {
+        try? source.disconnect()
+        endedCount += 1
+      }
+      try source.connect(ctx.destination)
+      try source.start()
+      try source.stop(at: 0.01)
+      _ = try await ctx.startRendering()
+    case 46: return .boolean(observed == nil && endedCount == 1)
+    case 47:
+      let source = try ctx.createOscillator()
+      observed = source
+      try source.onEnded {
+        try? source.disconnect()
+        endedCount += 10
+      }
+      try source.cancelOnEnded()
+    case 48:
+      let gain = try ctx.createGain()
+      let param = gain.gain
+      let supported = param.supportsAutomationRate
+      do {
+        try param.setAutomationRate(.control)
+        guard supported else { return .boolean(false) }
+      } catch AudioError.unsupported("automationRate") {
+        guard !supported, !param.supportsAutomationRate else { return .boolean(false) }
+      }
+      try param.setValueAtTime(0, at: 0)
+      try param.setValueAtTime(1, at: 64 / ctx.sampleRate)
+      let source = try ctx.createConstantSource()
+      try source.connect(gain).connect(ctx.destination)
+      try source.start()
+      return try await ctx.startRendering().reference.jsValue
+    case 49: _ = try ctx.createGain()
+    case 50:
+      let element = MediaElement(value)
+      try element.setPlaybackRate(0.75)
+      try element.seek(to: 0)
+      try await element.play()
+      try element.pause()
+      return .boolean(element.paused && element.playbackRate == 0.75 && element.duration > 0)
+    case 51:
+      let port = AudioMessagePort(value)
+      try port.onMessage { message in
+        try? port.post(message + "!")
+        try? port.cancelOnMessage()
+      }
     default: break
     }
     return .undefined

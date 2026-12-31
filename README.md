@@ -6,7 +6,7 @@
 
 ```swift
 // Package.swift の dependencies
-.package(url: "https://github.com/1amageek/swift-web-audio.git", exact: "0.3.0")
+.package(url: "https://github.com/1amageek/swift-web-audio.git", exact: "0.4.0")
 
 // 利用するターゲットの dependencies
 .product(name: "WebAudio", package: "swift-web-audio")
@@ -74,6 +74,13 @@ func render(_ encodedAudio: [UInt8]) async throws -> [UInt8] {
 | [処理ノード](Sources/WebAudio/Nodes.swift) | 遅延、畳み込み、IIR、圧縮、空間音響、チャンネル分割と結合 |
 | [解析](Sources/WebAudio/PCM.swift) | PCM、FFT、周波数応答、ループ再生 |
 | [ブラウザ連携](Sources/WebAudio/Media.swift) | メディア要素、ストリーム、トラック、AudioWorklet |
+
+## イベントとブラウザの対応状況
+
+- `onEnded` と `onProcessorError` は一度だけ通知します。再登録すると前の処理を置き換えます。発音や処理を中止し、イベントを待たない場合は `try source.cancelOnEnded()` または `try node.cancelOnProcessorError()` を呼んでください。
+- `param.supportsAutomationRate` でプロパティの有無を確認できます。未対応の場合、`try param.setAutomationRate(.control)` は `AudioError.unsupported("automationRate")` を投げます。対応するブラウザでも、変更できるレートはパラメータによって異なります。
+- `MediaElement` は `try await element.play()`、`try element.pause()`、`try element.seek(to: seconds)`、`try element.setPlaybackRate(0.75)` に対応します。再生許可の拒否も捕捉してください。
+- `try node.port.onMessage { message in … }` は文字列を継続して受信します。不要になったら `cancelOnMessage()` または `close()` で購読を解除します。
 
 ## 0.2 からの移行
 

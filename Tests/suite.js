@@ -250,5 +250,59 @@ export async function test() {
   await verify('cross-context connect fails and recovers', async () =>
     check(await run(44)),
   )
+  await verify(
+    'ended releases captured source and replaces previous listener',
+    async () => {
+      await run(45, offline())
+      for (let i = 0; i < 100; i++) {
+        if ((await run(46)) === true) return
+        await new Promise((r) => setTimeout(r, 10))
+      }
+      throw Error('source retained or callback count incorrect')
+    },
+  )
+  await verify('cancel releases capture before start', async () => {
+    await run(47, offline())
+    check((await run(46)) === true)
+  })
+  await verify(
+    'automationRate capability matches rendered samples',
+    async () => {
+      const c = offline()
+      const supported = 'automationRate' in c.createGain().gain
+      const data = (await run(48, c)).getChannelData(0)
+      near(data[80], supported ? 0 : 1)
+      near(data[150], 1)
+    },
+  )
+  await verify('invalid factory result is recoverable', async () => {
+    check((await run(49, { createGain: () => null })).includes('unsupported'))
+    await run(49, offline())
+  })
+  await verify('media playback, seek and pause', async () => {
+    const url = URL.createObjectURL(
+      new Blob([await run(35, offline())], { type: 'audio/wav' }),
+    )
+    try {
+      check((await run(50, new Audio(url))) === true)
+    } finally {
+      URL.revokeObjectURL(url)
+    }
+  })
+  await verify('string port subscription and cancellation', async () => {
+    const { port1, port2 } = new MessageChannel()
+    try {
+      await run(51, port1)
+      const reply = new Promise((resolve) => {
+        port2.onmessage = (e) => resolve(e.data)
+      })
+      port2.postMessage('ping')
+      check((await reply) === 'ping!')
+      check(port1.onmessage === null)
+    } finally {
+      port1.close()
+      port2.close()
+    }
+  })
   return failures
 }

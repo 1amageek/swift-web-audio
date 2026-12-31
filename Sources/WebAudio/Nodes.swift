@@ -75,6 +75,7 @@ public final class MediaStreamAudioDestinationNode: AudioNode {
 public final class AudioWorklet: AudioObject {
 }
 public final class AudioWorkletNode: AudioNode {
+  public private(set) lazy var port = AudioMessagePort(reference.port.object!)
 }
 extension OscillatorNode {
   public var detune: AudioParam { param("detune") }
@@ -91,41 +92,47 @@ extension BufferSourceNode {
   public func setLoopEnd(_ value: Double) throws { try set("loopEnd", value) }
 }
 extension BaseAudioContext {
-  public func createGain() throws -> GainNode { try .init(call("createGain").object!) }
+  public func createGain() throws -> GainNode {
+    try .init(call("createGain").requireObject("createGain"))
+  }
   public func createOscillator() throws -> OscillatorNode {
-    try .init(call("createOscillator").object!)
+    try .init(call("createOscillator").requireObject("createOscillator"))
   }
   public func createStereoPanner() throws -> StereoPannerNode {
-    try .init(call("createStereoPanner").object!)
+    try .init(call("createStereoPanner").requireObject("createStereoPanner"))
   }
   public func createWaveShaper() throws -> WaveShaperNode {
-    try .init(call("createWaveShaper").object!)
+    try .init(call("createWaveShaper").requireObject("createWaveShaper"))
   }
   public func createBiquadFilter() throws -> BiquadFilterNode {
-    try .init(call("createBiquadFilter").object!)
+    try .init(call("createBiquadFilter").requireObject("createBiquadFilter"))
   }
   public func createBufferSource() throws -> BufferSourceNode {
-    try .init(call("createBufferSource").object!)
+    try .init(call("createBufferSource").requireObject("createBufferSource"))
   }
   public func createConstantSource() throws -> ConstantSourceNode {
-    try .init(call("createConstantSource").object!)
+    try .init(call("createConstantSource").requireObject("createConstantSource"))
   }
   public func createDynamicsCompressor() throws -> DynamicsCompressorNode {
-    try .init(call("createDynamicsCompressor").object!)
+    try .init(call("createDynamicsCompressor").requireObject("createDynamicsCompressor"))
   }
   public func createConvolver() throws -> ConvolverNode {
-    try .init(call("createConvolver").object!)
+    try .init(call("createConvolver").requireObject("createConvolver"))
   }
-  public func createPanner() throws -> PannerNode { try .init(call("createPanner").object!) }
-  public func createAnalyser() throws -> AnalyserNode { try .init(call("createAnalyser").object!) }
+  public func createPanner() throws -> PannerNode {
+    try .init(call("createPanner").requireObject("createPanner"))
+  }
+  public func createAnalyser() throws -> AnalyserNode {
+    try .init(call("createAnalyser").requireObject("createAnalyser"))
+  }
   public func createDelay(maxDelayTime: Double = 1) throws -> DelayNode {
-    try .init(call("createDelay", maxDelayTime).object!)
+    try .init(call("createDelay", maxDelayTime).requireObject("createDelay"))
   }
   public func createChannelSplitter(outputs: Int = 6) throws -> ChannelSplitterNode {
-    try .init(call("createChannelSplitter", outputs).object!)
+    try .init(call("createChannelSplitter", outputs).requireObject("createChannelSplitter"))
   }
   public func createChannelMerger(inputs: Int = 6) throws -> ChannelMergerNode {
-    try .init(call("createChannelMerger", inputs).object!)
+    try .init(call("createChannelMerger", inputs).requireObject("createChannelMerger"))
   }
   public func createPeriodicWave(
     real: [Float], imaginary: [Float], disableNormalization: Bool = false
@@ -137,7 +144,7 @@ extension BaseAudioContext {
     options.disableNormalization = disableNormalization.jsValue
     return try .init(
       call("createPeriodicWave", JSTypedArray<Float>(real), JSTypedArray<Float>(imaginary), options)
-        .object!)
+        .requireObject("createPeriodicWave"))
   }
   public func createIIRFilter(feedforward: [Double], feedback: [Double]) throws -> IIRFilterNode {
     guard (1...20).contains(feedforward.count), (1...20).contains(feedback.count), feedback[0] != 0,
@@ -146,7 +153,7 @@ extension BaseAudioContext {
     else { throw AudioError.invalidCoefficients }
     return try .init(
       call("createIIRFilter", JSTypedArray<Double>(feedforward), JSTypedArray<Double>(feedback))
-        .object!)
+        .requireObject("createIIRFilter"))
   }
 }
 extension DynamicsCompressorNode {
