@@ -1,26 +1,28 @@
 # Swift Web Audio
 
-ブラウザの Web Audio API を Swift 6.4 から操作する Swift Package です。リアルタイム再生とオフラインレンダリングで同じ音声グラフを使えます。ブラウザとの接続は [JavaScriptKit 0.66.0](https://github.com/swiftwasm/JavaScriptKit/tree/0.66.0) と JavaScriptEventLoop が担当します。
+Build audio graphs in Swift 6.4 for real-time playback and offline rendering in the browser. Swift Web Audio uses [JavaScriptKit 0.66.0](https://github.com/swiftwasm/JavaScriptKit/tree/0.66.0) and JavaScriptEventLoop to access the Web Audio API from WebAssembly.
 
-## 導入
+## Installation
+
+Use Swift 6.4.0 and the matching Swift SDK for WebAssembly. Add the package and its `WebAudio` product to your SwiftPM manifest.
 
 ```swift
-// Package.swift の dependencies
+// Add to the package dependencies in Package.swift
 .package(url: "https://github.com/1amageek/swift-web-audio.git", exact: "0.4.0")
 
-// 利用するターゲットの dependencies
+// Add to the dependencies of your app target
 .product(name: "WebAudio", package: "swift-web-audio")
 ```
 
-Swift 6.4.0 と対応する Swift SDK for WebAssembly を使用してください。アプリの WASI リアクターには JavaScriptKit の同じバージョンの SwiftRuntime を組み込み、非同期処理を始める前に JavaScriptEventLoop のグローバル実行器を一度だけインストールします。手動でホストを構成する場合はアプリからも JavaScriptKit と JavaScriptEventLoop に依存します。
+Use the `SwiftRuntime` from the same JavaScriptKit release to load your app's WASI reactor. Before starting asynchronous work, call `JavaScriptEventLoop.installGlobalExecutor()` once. If you configure the host manually, also add `JavaScriptKit` and `JavaScriptEventLoop` as dependencies of your app target.
 
-- [JavaScriptKit の公式ガイド](https://swiftwasm.github.io/JavaScriptKit/)
-- [SwiftPM の設定例](Package.swift) と [ブラウザ側の初期化](Tests/suite.js)
-- [WebAudio だけを import するクライアント](Tests/Client.swift)
+- [JavaScriptKit documentation](https://swiftwasm.github.io/JavaScriptKit/)
+- [SwiftPM configuration](Package.swift) and [browser initialization](Tests/suite.js)
+- [Example client that imports only WebAudio](Tests/Client.swift)
 
-## リアルタイム再生
+## Real-time playback
 
-ユーザー操作を受けてコンテキストを開始します。アプリでコンテキストを保持し、使用後は `try await context.close()` で終了してください。
+Call `playTone` from a user interaction, such as a button click, so the browser can allow playback. Keep the context alive between calls and use `try await context.close()` when you finish using it.
 
 ```swift
 import WebAudio
@@ -45,9 +47,11 @@ func playTone(in context: AudioContext, frequency: Double) async throws {
 }
 ```
 
-発音時刻はコンテキストの音声クロックに基づく秒数です。エンベロープは区間と時刻精度を予約前に検証します。既存の予約との重複は呼び出し側で管理してください。発音済みの音源は再利用できません。
+Schedule events in seconds on the audio context's clock. The envelope validates each segment and checks timing precision before scheduling. Your app must handle overlaps with existing automation. Create a new source for each playback because a source can start only once.
 
-## オフラインレンダリング
+## Offline rendering
+
+This example decodes audio and renders one second of stereo sound at 48 kHz. It returns the result as a 16-bit PCM WAV file.
 
 ```swift
 import WebAudio
@@ -65,35 +69,39 @@ func render(_ encodedAudio: [UInt8]) async throws -> [UInt8] {
 }
 ```
 
-この例の出力は固定長の1秒です。WAV 出力はモノラルとステレオの整数サンプルレートに対応し、範囲外の値を飽和処理します。非有限値は無音になります。
+The WAV encoder supports mono and stereo buffers with integer sample rates. It clamps out-of-range samples and replaces nonfinite values with silence.
 
-| 領域 | 主な API |
+## API overview
+
+| Area | Features |
 | --- | --- |
-| [コンテキストと自動化](Sources/WebAudio/WebAudio.swift) | AudioContext、OfflineAudioContext、AudioParam、AudioError |
-| [グラフ](Sources/WebAudio/Graph.swift) | 接続、切断、発振器、ゲイン、チャンネル、波形整形 |
-| [処理ノード](Sources/WebAudio/Nodes.swift) | 遅延、畳み込み、IIR、圧縮、空間音響、チャンネル分割と結合 |
-| [解析](Sources/WebAudio/PCM.swift) | PCM、FFT、周波数応答、ループ再生 |
-| [ブラウザ連携](Sources/WebAudio/Media.swift) | メディア要素、ストリーム、トラック、AudioWorklet |
+| [Contexts and automation](Sources/WebAudio/WebAudio.swift) | `AudioContext`, `OfflineAudioContext`, `AudioParam`, `AudioError` |
+| [Audio graph](Sources/WebAudio/Graph.swift) | Connections, oscillators, gain, channels, and wave shaping |
+| [Envelopes](Sources/WebAudio/Envelope.swift) | Segment validation and parameter scheduling |
+| [Processing nodes](Sources/WebAudio/Nodes.swift) | Delay, convolution, IIR filters, compression, spatial audio, and channel splitting and merging |
+| [Buffers and analysis](Sources/WebAudio/PCM.swift) | PCM samples, FFT analysis, frequency response, and looping |
+| [WAV export](Sources/WebAudio/Wave.swift) | 16-bit PCM encoding |
+| [Browser integration](Sources/WebAudio/Media.swift) | Media elements, streams, tracks, and AudioWorklet |
 
-## イベントとブラウザの対応状況
+## Events and browser support
 
-- `onEnded` と `onProcessorError` は一度だけ通知します。再登録すると前の処理を置き換えます。発音や処理を中止し、イベントを待たない場合は `try source.cancelOnEnded()` または `try node.cancelOnProcessorError()` を呼んでください。
-- `param.supportsAutomationRate` でプロパティの有無を確認できます。未対応の場合、`try param.setAutomationRate(.control)` は `AudioError.unsupported("automationRate")` を投げます。対応するブラウザでも、変更できるレートはパラメータによって異なります。
-- `MediaElement` は `try await element.play()`、`try element.pause()`、`try element.seek(to: seconds)`、`try element.setPlaybackRate(0.75)` に対応します。再生許可の拒否も捕捉してください。
-- `try node.port.onMessage { message in … }` は文字列を継続して受信します。不要になったら `cancelOnMessage()` または `close()` で購読を解除します。
+- **Event handlers.** `onEnded` and `onProcessorError` fire once per registration. Registering a new handler replaces the previous one. If you stop waiting for an event, call `try source.cancelOnEnded()` or `try node.cancelOnProcessorError()` to release the handler.
+- **Automation rates.** Check `param.supportsAutomationRate` before changing the rate. If the property is missing, `try param.setAutomationRate(.control)` throws `AudioError.unsupported("automationRate")`. Even when the browser supports the property, some parameters have a fixed rate.
+- **Media playback.** Use `try await element.play()`, `try element.pause()`, `try element.seek(to: seconds)`, and `try element.setPlaybackRate(0.75)` with a `MediaElement`. Handle errors when the browser denies playback.
+- **Worklet messages.** Use `try node.port.onMessage { message in print(message) }` to receive string messages. Call `try node.port.cancelOnMessage()` to unsubscribe or `try node.port.close()` to close the port.
 
-## 0.2 からの移行
+## Migrating from 0.2
 
-- `import WebAudio` だけで音声を操作できます。旧 WebBindings と Runtime/web-api.js を外してください。
-- `AudioObject` とそのサブクラスは `@MainActor` で扱います。通常の Swift 参照として保持し、呼び出しや `await` をまたいで使用できます。旧 `retain()` と `borrow()` は不要です。ARC による参照の解放と、接続解除、発音停止、コンテキスト終了は別の操作です。
-- `gain.gain.value = 0.5` は `try gain.gain.setValue(0.5)`、`buffer.copyToChannel` は `try buffer.write(_:channel:offset:)` に変更します。
-- `resume`、`suspend`、`close`、`startRendering`、`decodeAudioData`、`addModule` は `try await` で呼びます。ブラウザの例外と Promise の拒否は `AudioError.browser(name:message:)`、未対応のメソッドは `AudioError.unsupported` として処理できます。
-- ブラウザが持つ既存のオブジェクトを取り込むホスト専用の `Interop` SPI は安定 API の対象外です。異なる型の JS オブジェクトを渡すと実行時エラーになります。
-- AudioWorklet は安全なコンテキストでモジュールを読み込んでから使用します。マイクやカメラの許可はアプリが管理します。
+- Remove the old WebBindings dependency and `Runtime/web-api.js`. For audio operations, you only need `import WebAudio`.
+- Use `AudioObject` and its subclasses on `@MainActor`. Keep ordinary Swift references across calls and suspension points. You can remove calls to `retain()` and `borrow()`. Manage node disconnection, source playback, and context shutdown separately from ARC.
+- Replace `gain.gain.value = 0.5` with `try gain.gain.setValue(0.5)`. Replace `buffer.copyToChannel` with `try buffer.write(samples, channel: 0, offset: 0)`.
+- Use `try await` for context operations such as `resume`, `suspend`, `close`, `startRendering`, and `decodeAudioData`, and for `audioWorklet.addModule`. Catch `AudioError.browser(name:message:)` for browser exceptions and rejected promises, and `AudioError.unsupported` for missing methods.
+- The host-only `Interop` SPI wraps existing JavaScript objects. It falls outside the stable API. Passing an object of the wrong type can cause a runtime error.
+- Load AudioWorklet modules in a secure context before using them. Your app manages microphone and camera permissions.
 
-## テスト
+## Running the tests
 
-Node.js 24、Chromium、Firefox と Swift SDK を用意します。SDK を別のディレクトリに配置した場合は `SWIFT_SDKS_PATH` に artifactbundle の親ディレクトリを指定します。
+Install Node.js 24, Chromium, Firefox, and the Swift toolchain and SDK listed above. If you installed the SDK in a custom directory, set `SWIFT_SDKS_PATH` to the parent directory of the `.artifactbundle`.
 
 ```sh
 npm ci
@@ -102,6 +110,6 @@ export FIREFOX=/path/to/firefox
 npm test
 ```
 
-テストは SwiftPM で Wasm を生成し、両ブラウザで PCM、演奏時刻、ライフサイクル、例外後の復帰、非同期レンダリングを検証します。npm の依存はテスト専用です。
+SwiftPM builds the WebAssembly module. The test suite runs it in both browsers and checks PCM samples, playback timing, object lifetimes, error recovery, and asynchronous rendering. Only the tests require npm dependencies.
 
-初回は JavaScriptKit のマクロに必要な SwiftSyntax をホスト用にコンパイルする場合があります。時間がかかるため、継続的なテストでは Swift のバージョンと Package.resolved に合わせて SwiftPM のビルドキャッシュを保持してください。
+The first build may compile SwiftSyntax on the host for JavaScriptKit macros. To speed up subsequent CI runs, cache the SwiftPM build directory using the Swift version and `Package.resolved` as the cache key.
